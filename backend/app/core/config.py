@@ -21,7 +21,8 @@ class Settings(BaseSettings):
     comfyui_url: str = "http://localhost:8188"
 
     max_upload_mb: int = 50
-    rate_limit_per_minute: int = 120
+    rate_limit_per_minute: int = 600  # tüm API istekleri (galeri, durum yenileme dahil)
+    rate_limit_heavy_per_minute: int = 30  # model/indirme/yükleme tetikleyen ağır istekler
     # Uygulama katmanında içerik filtresi yok. SearXNG SafeSearch: 0=kapalı, 1=orta, 2=sıkı.
     search_safesearch: int = 0
     research_max_pages: int = 6

@@ -10,7 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.config import settings
 from ..core.db import Chat, FileRecord, Memory, Message, Project
-from ..providers.ollama import LLMError, ollama
+from ..providers.ollama import LLMError
+from . import llm
 from .retrieval import select_relevant
 
 SYSTEM_BASE = """Sen Selçuk AI'sın: selcukyus (M. Selçuk) tarafından geliştirilen, yerel ve açık kaynak modellerle çalışan kişisel yapay zekâ asistanı.
@@ -87,7 +88,7 @@ async def build_messages(session: AsyncSession, chat: Chat, user_text: str, file
 async def make_title(model: str, first_message: str) -> str:
     fallback = first_message.strip().split("\n")[0][:60] or "Yeni sohbet"
     try:
-        t = await ollama.complete(model, [{"role": "user", "content":
+        t = await llm.complete(model, [{"role": "user", "content":
             "Bu mesaj için en fazla 6 kelimelik, tırnaksız, Türkçe bir sohbet başlığı yaz. Yalnızca başlığı döndür.\n\n"
             + first_message[:1500]}])
     except LLMError:

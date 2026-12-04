@@ -263,3 +263,81 @@ def test_followup_question_keeps_file_context(client):
         client.post(f"/api/chats/{chat['id']}/messages", json={"content": "Dosyayı oku", "mode": "chat", "file_ids": [f["id"]]})
         client.post(f"/api/chats/{chat['id']}/messages", json={"content": "Kod neydi?", "mode": "chat"})
     assert "4417" in captured[0] and "4417" in captured[1]
+
+
+GROQ = "https://api.groq.com/openai/v1"
+
+
+def _setup_groq(client):
+    assert client.put("/api/cloud/groq", json={"key": "gsk_testkey12345"}).status_code == 200
+    client.post("/api/providers/cloud-groq", json={"enabled": True})
+
+
+def test_cloud_disabled_by_default_and_key_never_returned(client):
+    listing = {c["id"]: c for c in client.get("/api/cloud").json()}
+    assert listing["groq"]["enabled"] is False
+    client.put("/api/cloud/groq", json={"key": "gsk_secretvalue9876"})
+    body = client.get("/api/cloud").text
+    assert "secretvalue" not in body and "…9876" in body
+    client.delete("/api/cloud/groq")
+
+
+def test_openrouter_only_free_models_are_listed_and_callable():
+    import asyncio
+    from app.providers.cloud import PRESETS, CloudLLMProvider
+    from app.providers.ollama import LLMError
+
+    async def key(_):
+        return "sk-or-test-key"
+    p = CloudLLMProvider(PRESETS["openrouter"], key)
+    with respx.mock() as router:
+        router.get("https://openrouter.ai/api/v1/models").respond(json={"data": [
+            {"id": "google/gemma-4-31b-it:free"}, {"id": "anthropic/paid-model"}]})
+        models = asyncio.run(p.list_models())
+    assert [m["id"] for m in models] == ["google/gemma-4-31b-it:free"]
+    try:
+        p._body("anthropic/paid-model", [], False, None, None)
+        assert False, "ücretli modele istek engellenmeli"
+    except LLMError:
+        pass
+
+
+def test_cloud_chat_and_quota_fallback_to_local(client):
+    _setup_groq(client)
+    with respx.mock(assert_all_called=False) as router:
+        mock_ollama(router, reply="Yerel yanıt")
+        router.get(f"{GROQ}/models").respond(json={"data": [{"id": "openai/gpt-oss-120b"}]})
+        calls = {"n": 0}
+
+        def groq_chat(request):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                sse_body = 'data: {"choices":[{"delta":{"reasoning":"plan"}}]}\n\n' \
+                           'data: {"choices":[{"delta":{"content":"Bulut yanıtı"}}]}\n\ndata: [DONE]\n\n'
+                return httpx.Response(200, content=sse_body.encode())
+            return httpx.Response(429, headers={"retry-after": "30"}, json={"error": {"message": "rate"}})
+        router.post(f"{GROQ}/chat/completions").mock(side_effect=groq_chat)
+
+        models = client.get("/api/models").json()
+        assert "cloud:groq:openai/gpt-oss-120b" in [m["name"] for m in models["cloud"]]
+        chat = client.post("/api/chats", json={"title": "x"}).json()
+        ev1 = sse(client.post(f"/api/chats/{chat['id']}/messages",
+                              json={"content": "selam", "mode": "chat", "model": "cloud:groq:openai/gpt-oss-120b"}))
+        assert "".join(e["text"] for e in ev1 if e["type"] == "token") == "Bulut yanıtı"
+        assert any(e["type"] == "thinking" and e["text"] == "plan" for e in ev1)
+        ev2 = sse(client.post(f"/api/chats/{chat['id']}/messages",
+                              json={"content": "tekrar", "mode": "chat", "model": "cloud:groq:openai/gpt-oss-120b"}))
+    warn = [e for e in ev2 if e["type"] == "warning"]
+    assert warn and "kotası doldu" in warn[0]["text"] and "gemma4:e4b" in warn[0]["text"]
+    assert "".join(e["text"] for e in ev2 if e["type"] == "token") == "Yerelyanıt"
+    client.delete("/api/cloud/groq")
+
+
+def test_heavy_rate_limit_is_separate():
+    from app.core.security import is_heavy
+
+    class R:
+        def __init__(self, m, p):
+            self.method, self.url = m, type("U", (), {"path": p})()
+    assert is_heavy(R("POST", "/api/chats/abc/messages")) and is_heavy(R("POST", "/api/research"))
+    assert not is_heavy(R("GET", "/api/media/file/x.png")) and not is_heavy(R("POST", "/api/memory"))

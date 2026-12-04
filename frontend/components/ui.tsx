@@ -58,7 +58,7 @@ export function StatusDot({ ok }: { ok: boolean }) {
 /** Modül hazır değilse dürüst açıklama + kurulum ipucu gösterir. */
 export function ProviderGate({ provider, loading, children }: { provider?: Provider; loading: boolean; children: React.ReactNode }) {
   if (loading) return <div className="flex items-center gap-2 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> Modül durumu kontrol ediliyor…</div>;
-  if (!provider) return <div className="card text-sm text-err">Modül bilgisi alınamadı. Backend çalışıyor mu?</div>;
+  if (!provider) return <div className="card text-sm text-err">Modül durumu alınamadı (sunucu bağlantısı veya istek sınırı). Sayfayı birkaç saniye sonra yenileyin.</div>;
   if (provider.available) return <>{children}</>;
   return (
     <div className="card border-warn/30">

@@ -101,9 +101,34 @@ backend ──> Provider Manager
 | 5 | Video | ✅ şablon altyapısı (5.1: hazır Wan 2.2 şablonu, video uzatma, FFmpeg birleştirme) |
 | 6 | Ses ve dosya | ✅ (6.1: video kare analizi, belge karşılaştırma ekranı) |
 | 7 | Hafıza ve yönetim | ✅ temel · 7.1: pgvector ile anlamsal hafıza + geçmiş sohbetlerden RAG |
-| 8 | Test ve dağıtım | ✅ 18 backend testi, Docker, HTTPS · 8.1: CI (GitHub Actions) |
+| 8 | Test ve dağıtım | ✅ 26 backend testi + 11 adımlı uçtan uca tarayıcı testi, CI, Docker, HTTPS |
+
+## 7. "Opus 5.5 kadar güçlü" hedefi — gerçekçi değerlendirme (Aralık 2026)
+
+| Ölçüt | Claude Opus 5.5 | En iyi açık model | Not |
+|---|---|---|---|
+| Artificial Analysis Intelligence Index | 58 | MiMo-V2.6-Pro: 46 | Özel test setleri eklenince açık modellerle fark büyüdü |
+| Respan Index | 76.0 | Kimi K3.1 Pro: 71.5 | Kimi K3.1 Pro ~2.8T parametre, yüzlerce GB bellek ister |
+| Tek GPU'da çalışan en iyi | — | Qwen3.8-27B: 42.1 (Respan) | 24 GB GPU, Apache-2.0 |
+
+**Sonuç:** Ücretsiz donanımda ya da tek ev GPU'sunda Opus 5.5 seviyesine ulaşmak mümkün değil. Selçuk AI'ın "güç" stratejisi bu yüzden üç katmanlı:
+1. **Model katmanı:** Donanıma uyan en iyi yerel model (CPU: Gemma 4 E4B · 24 GB GPU: Gemma 4 26B MoE / Qwen3.8 27B).
+2. **Ücretsiz bulut katmanı (opsiyonel):** Groq (gpt-oss-120b, qwen3.8-27b: günde 1.000 istek), OpenRouter `:free` modelleri (Nemotron 3 Ultra 550B, Gemma 4 31B: günde 50 istek), Gemini ücretsiz katmanı. Varsayılan kapalı. Kota dolunca yerel modele geçilir, ücretli modele istek kodla engellenir.
+3. **Sistem katmanı:** Model gücünü yanıt kalitesine çeviren mühendislik. Kaynaklı web araştırması, BM25 belge araması, düşünme modu, hafıza ve proje talimatları bu katmanda. Sıradaki adım araç kullanan ajan döngüsü.
+
+## 8. Dosya araması neden BM25?
+Türkçe belgeler üzerinde yerel modellerle yapılan bir değerlendirmede (arXiv:2609.28007, Eyl 2026) BM25 kanıt erişimi %65, E5-base embedding ise %59 çıktı. Fark istatistiksel olarak anlamlı değil (McNemar p>0.05). BM25 ek model, GPU ve bellek gerektirmediği için seçildi. Kök bulmada Türkçe için etkinliği gösterilmiş "ilk 5 karakter" (F5) yöntemi kullanılıyor (Can vd., 2008).
+
+## 9. Doğrulanan teknik ayrıntılar (4 Ara 2026)
+- Ollama'nın varsayılan bağlamı 24 GB'tan az VRAM'de **4k token**. Uzun belge ve araştırma bağlamı sessizce kesilmesin diye `num_ctx` 16384'e ayarlandı.
+- Gemma 4, Qwen 3.5/3.8 ve gpt-oss düşünme (thinking) destekliyor. Düşünme `message.thinking` alanında ayrı akıyor; arayüz bunu katlanabilir panelde gösteriyor. Yardımcı çağrılarda (sorgu planı, başlık) düşünme kapatılıyor, böylece CPU'da gecikme düşüyor.
+- Model etiketleri ollama.com'da doğrulandı: `gemma4:e2b/e4b/12b/26b/31b`, `qwen3.5:2b/4b/9b/27b`, `qwen3.8:27b`, `gpt-oss:20b`, `phi4-mini`.
 
 ## Kaynaklar
+- Opus karşılaştırması: cybernews.com (AA Index güncellemesi), respan.ai (Ara 2026), emergent.sh
+- Ücretsiz API limitleri: console.groq.com/docs/rate-limits, openrouter.ai/docs/api/reference/limits, ai.google.dev/gemini-api/docs/openai
+- Türkçe RAG değerlendirmesi: arxiv.org/abs/2609.28007
+- Ollama: docs.ollama.com/context-length, docs.ollama.com/capabilities/thinking, ollama.com/library
 - Ollama modelleri: benchlm.ai/best/ollama-models (Ara 2026), ownyourmind.ai open-weight comparison
 - Görsel: github.com/QwenLM/Qwen-Image, Wikipedia "Flux (text-to-image model)", simplismart.ai 2026 karşılaştırması
 - Video: ltx.io/blog/open-video-model-vram-requirements, thundercompute.com, intelligibberish.com (lisans tablosu)

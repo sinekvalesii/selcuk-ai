@@ -43,10 +43,30 @@ def client_ip(request: Request) -> str:
     return fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "unknown")
 
 
+HEAVY_PREFIXES = ("/api/research", "/api/media/generate", "/api/models/pull", "/api/files", "/api/speech")
+
+
+def is_heavy(request: Request) -> bool:
+    if request.method != "POST":
+        return False
+    path = request.url.path
+    return path.startswith(HEAVY_PREFIXES) or (path.startswith("/api/chats/") and path.endswith("/messages"))
+
+
 class AuthAndRateLimitMiddleware(BaseHTTPMiddleware):
     def __init__(self, app):
         super().__init__(app)
         self.hits: dict[str, deque] = defaultdict(deque)
+
+    def _limited(self, key: str, limit: int) -> bool:
+        now = time.monotonic()
+        q = self.hits[key]
+        while q and now - q[0] > 60:
+            q.popleft()
+        if len(q) >= limit:
+            return True
+        q.append(now)
+        return False
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
@@ -57,13 +77,10 @@ class AuthAndRateLimitMiddleware(BaseHTTPMiddleware):
             return JSONResponse({"detail": "Giriş gerekli."}, status_code=401)
 
         ip = client_ip(request)
-        now = time.monotonic()
-        q = self.hits[ip]
-        while q and now - q[0] > 60:
-            q.popleft()
-        if len(q) >= settings.rate_limit_per_minute:
-            return JSONResponse({"detail": "Çok fazla istek. Bir dakika sonra tekrar deneyin."}, status_code=429)
-        q.append(now)
+        if self._limited(ip, settings.rate_limit_per_minute) or (
+                is_heavy(request) and self._limited(f"heavy:{ip}", settings.rate_limit_heavy_per_minute)):
+            return JSONResponse({"detail": "Çok fazla istek. Bir dakika sonra tekrar deneyin."}, status_code=429,
+                                headers={"Retry-After": "60"})
         return await call_next(request)
 
 

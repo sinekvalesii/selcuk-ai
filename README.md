@@ -18,6 +18,7 @@ Geliştiren: **selcukyus · M. Selçuk**
 | Metin → ses (Türkçe) | Piper | Ücretsiz ve yerel |
 | Dosya analizi (PDF, DOCX, XLSX, CSV, JSON, görsel OCR, MP3/MP4) | pypdf, openpyxl, tesseract, ffprobe | Ücretsiz ve yerel |
 | Hafıza, projeler, yönetim paneli | SQLite | Ücretsiz ve yerel |
+| Büyük bulut modelleri (opsiyonel, varsayılan kapalı) | Groq · OpenRouter `:free` · Gemini | Ücretsiz kota sınırlı |
 
 Bir modül çalışmıyorsa nedenini ve kurulum adımını gösterir, diğer modüller çalışmaya devam eder. Sahte sonuç üretilmez.
 
@@ -38,12 +39,14 @@ Ayrıntılar, sunucu seçenekleri ve maliyetler için: **[docs/SUNUCU.md](docs/S
 cd backend && python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
 SELCUK_API_TOKEN=gelistirme-parolasi SELCUK_COOKIE_SECURE=false uvicorn app.main:app --reload
-python -m pytest          # 18 test
+python -m pytest          # 26 test
 
 # Frontend (/api isteklerini localhost:8000'e iletir)
 cd frontend && npm install && npm run dev
 ```
 Ollama (`ollama serve`) ve SearXNG yerelde ayrıca çalıştırılmalıdır.
+
+Uçtan uca tarayıcı testi (model gerekmez, sahte servislerle): `bash scripts/e2e.sh`
 
 ## Dokümantasyon
 - [docs/ANALIZ.md](docs/ANALIZ.md): teknik analiz, güncel modeller ve lisanslar, mimari, MVP, yol haritası

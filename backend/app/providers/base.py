@@ -41,6 +41,7 @@ class Provider:
     name: str = ""
     cost_label: str = FREE_LOCAL
     setup_hint: str = ""
+    default_enabled: bool = True  # üçüncü taraf servisler False: kullanıcı açıkça açmadan istek gönderilmez
 
     async def health(self) -> Health:  # pragma: no cover - alt sınıflar uygular
         raise NotImplementedError
@@ -64,7 +65,7 @@ class ProviderRegistry:
 
     async def enabled_map(self, session: AsyncSession) -> dict[str, bool]:
         rows = (await session.execute(select(ProviderSetting))).scalars().all()
-        state = {p.id: True for p in self.all()}
+        state = {p.id: p.default_enabled for p in self.all()}
         state.update({r.id: r.enabled for r in rows})
         return state
 
@@ -78,13 +79,16 @@ class ProviderRegistry:
 
     async def is_enabled(self, session: AsyncSession, pid: str) -> bool:
         row = await session.get(ProviderSetting, pid)
-        return True if row is None else row.enabled
+        if row is None:
+            p = self.get(pid)
+            return p.default_enabled if p else False
+        return row.enabled
 
     async def status(self, session: AsyncSession) -> list[dict]:
         enabled = await self.enabled_map(session)
 
         async def one(p: Provider) -> dict:
-            if not enabled.get(p.id, True):
+            if not enabled.get(p.id, p.default_enabled):
                 h = Health(False, "Kullanıcı tarafından kapatıldı.")
             else:
                 try:
@@ -92,10 +96,11 @@ class ProviderRegistry:
                 except Exception as e:  # bir modülün hatası diğerlerini etkilemez
                     h = Health(False, f"Sağlık kontrolü başarısız: {e.__class__.__name__}")
             labels = [p.cost_label, *h.labels]
-            if not h.available and NOT_INSTALLED not in labels and enabled.get(p.id, True):
+            if not h.available and NOT_INSTALLED not in labels and enabled.get(p.id, True) and p.cost_label != FREE_QUOTA:
                 labels.append(NOT_INSTALLED)
             return {
-                "id": p.id, "kind": p.kind, "name": p.name, "enabled": enabled.get(p.id, True),
+                "id": p.id, "kind": p.kind, "name": p.name, "enabled": enabled.get(p.id, p.default_enabled),
+                "third_party": not p.default_enabled,
                 "available": h.available, "detail": h.detail, "setup_hint": p.setup_hint,
                 "labels": [{"key": k, "text": LABELS_TR[k]} for k in dict.fromkeys(labels)],
                 "extra": h.extra,

@@ -18,7 +18,8 @@ from bs4 import BeautifulSoup
 
 from ..core.config import settings
 from ..core.security import UnsafeURLError, safe_fetch
-from ..providers.ollama import LLMError, ollama
+from ..providers.ollama import LLMError
+from . import llm
 from ..providers.searxng import SearchError, searxng
 
 UA = "Mozilla/5.0 (compatible; SelcukAI-Research/0.1; +https://github.com/sinekvalesii/selcuk-ai)"
@@ -70,7 +71,7 @@ async def plan_queries(question: str, model: str) -> list[str]:
         f"{settings.research_max_queries} farklı, kısa web arama sorgusu üret. Gerekirse biri İngilizce olsun. "
         'Yalnızca JSON döndür: {"queries": ["..."]}\n\nSoru: ' + question)
     try:
-        raw = await ollama.complete(model, [{"role": "user", "content": prompt}], fmt="json")
+        raw = await llm.complete(model, [{"role": "user", "content": prompt}], fmt="json")
         qs = [q.strip() for q in json.loads(raw).get("queries", []) if isinstance(q, str) and q.strip()]
     except (LLMError, json.JSONDecodeError, AttributeError):
         qs = []
@@ -189,6 +190,9 @@ async def run_research(question: str, model: str, history: list[dict] | None = N
     messages = [{"role": "system", "content": SYSTEM_RESEARCH.format(today=date.today().isoformat())}]
     messages += (history or [])[-6:]
     messages.append({"role": "user", "content": f"KAYNAKLAR:\n{context}\n\nSORU: {question}"})
-    async for ev in ollama.chat_stream(model, messages, {"temperature": 0.3}, think=think):
-        yield {"type": "token" if ev["kind"] == "content" else "thinking", "text": ev["text"]}
+    async for ev in llm.stream(model, messages, {"temperature": 0.3}, think=think):
+        if ev["kind"] == "notice":
+            yield {"type": "warning", "text": ev["text"]}
+        else:
+            yield {"type": "token" if ev["kind"] == "content" else "thinking", "text": ev["text"]}
     yield {"type": "status", "step": "done", "text": "Araştırma tamamlandı"}

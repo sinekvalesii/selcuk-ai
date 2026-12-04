@@ -17,12 +17,14 @@ export type Provider = {
 export function useProviders() {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const reload = useCallback(async () => {
     setLoading(true);
     try {
       setProviders(await api<Provider[]>("/api/providers"));
-    } catch {
-      setProviders([]);
+      setError("");
+    } catch (e: any) {
+      setError(e.message); // önceki durum korunur
     } finally {
       setLoading(false);
     }
@@ -31,7 +33,7 @@ export function useProviders() {
     reload();
   }, [reload]);
   const get = (id: string) => providers.find((p) => p.id === id);
-  return { providers, loading, reload, get };
+  return { providers, loading, reload, get, error };
 }
 
 export function useApi<T>(path: string | null, deps: unknown[] = []) {

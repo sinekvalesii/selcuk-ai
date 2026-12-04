@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import __version__
-from .api import auth, chats, files, media, memory, models, research, speech, system
+from .api import auth, chats, cloud, files, media, memory, models, research, speech, system
 from .core.config import ensure_dirs, settings
 from .core.db import init_db
 from .core.security import AuthAndRateLimitMiddleware
@@ -29,5 +29,5 @@ app.add_middleware(AuthAndRateLimitMiddleware)
 app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
                    allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
-for r in (auth, system, models, chats, research, memory, files, media, speech):
+for r in (auth, cloud, system, models, chats, research, memory, files, media, speech):
     app.include_router(r.router)

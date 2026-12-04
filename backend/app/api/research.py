@@ -4,7 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.db import get_session, kv_get
 from ..providers import registry
-from ..providers.ollama import LLMError, ollama
+from ..providers.ollama import LLMError
+from ..services import llm
 from ..services.research import run_research
 from .sse import sse_response
 
@@ -25,7 +26,7 @@ async def research(body: ResearchBody, session: AsyncSession = Depends(get_sessi
 
     async def gen():
         try:
-            model = await ollama.resolve_model(preferred)
+            model = await llm.resolve(preferred)
             yield {"type": "meta", "model": model}
             async for ev in run_research(body.question, model, think=body.think):
                 yield ev

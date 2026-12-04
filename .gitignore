@@ -12,3 +12,5 @@ frontend/out/
 .DS_Store
 storage/workflows/**/*.json
 !storage/workflows/**/example*.json
+e2e-shots/
+tests/e2e/node_modules/

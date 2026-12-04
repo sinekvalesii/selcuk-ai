@@ -9,7 +9,7 @@ type Installed = { name: string; size_bytes: number; family: string; parameter_s
 type Rec = { tag: string; family: string; params: string; size_gb: number; license: string; use: string; fits: boolean; reason: string; vision?: boolean };
 
 export default function Models() {
-  const { data: lib, reload } = useApi<{ connected: boolean; models: Installed[]; default: string }>("/api/models");
+  const { data: lib, reload } = useApi<{ connected: boolean; models: Installed[]; cloud: { name: string; id: string; provider: string; context?: number }[]; default: string }>("/api/models");
   const { data: hw } = useApi<{ hardware: any; recommendations: { budget_gb: number; llm: Rec[]; media: any[]; suggested_default: string; alternatives: string[]; speech: any[] } }>("/api/hardware");
   const [pulling, setPulling] = useState<Record<string, string>>({});
   const [custom, setCustom] = useState("");
@@ -55,6 +55,22 @@ export default function Models() {
           <button className="btn-primary" disabled={!custom || !!pulling[custom]} onClick={() => pull(custom)}><Download className="h-4 w-4" /> İndir</button>
         </div>
       </section>
+
+      {!!lib?.cloud?.length && (
+        <section>
+          <h2 className="mb-1 font-semibold">Ücretsiz bulut modelleri</h2>
+          <p className="mb-3 text-xs text-muted">Kota sınırlı. Ayarlar'dan yönetilir; kota dolunca yerel modele geçilir.</p>
+          <div className="space-y-1">
+            {lib.cloud.map((m) => (
+              <div key={m.name} className="flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 hover:bg-panel">
+                <p className="flex-1 text-sm">{m.id} <span className="text-xs text-muted">· {m.provider}{m.context ? ` · ${Math.round(m.context / 1000)}K bağlam` : ""}</span></p>
+                {lib.default === m.name ? <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[11px] text-accent">varsayılan</span> :
+                  <button className="btn-ghost py-1 text-xs" onClick={async () => { await post("/api/models/default", { name: m.name }); reload(); }}><Star className="h-3.5 w-3.5" /> Varsayılan yap</button>}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {hw && (
         <section>

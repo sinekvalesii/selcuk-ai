@@ -34,6 +34,7 @@ export default function Chat() {
   const [mode, setMode] = useState<Mode>("auto");
   const [think, setThink] = useState<"" | "on" | "off">("");
   const [models, setModels] = useState<string[]>([]);
+  const [cloudModels, setCloudModels] = useState<string[]>([]);
   const [model, setModel] = useState("");
   const [files, setFiles] = useState<{ id: string; filename: string }[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -44,12 +45,14 @@ export default function Chat() {
   const recRef = useRef<MediaRecorder | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const skipLoadRef = useRef<string | null>(null);
+  const streamingRef = useRef(false);
 
   useEffect(() => {
-    api<{ models: { name: string }[]; default: string }>("/api/models")
+    api<{ models: { name: string }[]; cloud: { name: string }[]; default: string }>("/api/models")
       .then((d) => {
         setModels(d.models.map((m) => m.name));
-        setModel((cur) => cur || d.default || d.models[0]?.name || "");
+        setCloudModels((d.cloud ?? []).map((m) => m.name));
+        setModel((cur) => cur || d.default || d.models[0]?.name || d.cloud?.[0]?.name || "");
       })
       .catch(() => {});
   }, []);
@@ -58,6 +61,7 @@ export default function Chat() {
     if (!chatId) return setMessages([]);
     if (skipLoadRef.current === chatId) return;
     api(`/api/chats/${chatId}`).then((c) => {
+      if (streamingRef.current) return; // gönderim başladıysa sunucu kopyası akışın üzerine yazılmaz
       setMessages(c.messages);
       if (c.model) setModel(c.model);
       const pending = sessionStorage.getItem(`attach:${chatId}`);
@@ -117,14 +121,20 @@ export default function Chat() {
     }
   }
 
+  // Akış sırasında yalnızca son asistan mesajı güncellenir; liste yeniden yüklendiyse güvenle yok sayılır.
   function patchLast(fn: (m: Msg) => Msg) {
-    setMessages((ms) => [...ms.slice(0, -1), fn(ms[ms.length - 1])]);
+    setMessages((ms) => {
+      const last = ms[ms.length - 1];
+      if (!last || last.role !== "assistant") return ms;
+      return [...ms.slice(0, -1), fn(last)];
+    });
   }
 
   async function send() {
     const content = input.trim();
     if (!content || busy) return;
     setBusy(true);
+    streamingRef.current = true;
     setNotice("");
     let id = chatId;
     try {
@@ -146,12 +156,14 @@ export default function Chat() {
         else if (ev.type === "sources") patchLast((m) => ({ ...m, meta: { ...m.meta, sources: ev.sources } }));
         else if (ev.type === "job") patchLast((m) => ({ ...m, status: undefined, meta: { ...m.meta, job: ev.job } }));
         else if (ev.type === "meta") patchLast((m) => ({ ...m, meta: { ...m.meta, model: ev.model } }));
-        else if (ev.type === "error" || ev.type === "warning") patchLast((m) => ({ ...m, status: undefined, meta: { ...m.meta, error: ev.text } }));
+        else if (ev.type === "error") patchLast((m) => ({ ...m, status: undefined, meta: { ...m.meta, error: ev.text } }));
+        else if (ev.type === "warning") setNotice(ev.text);
       }, abortRef.current.signal);
     } catch (e: any) {
       if (e.name !== "AbortError") setNotice(e.message);
     } finally {
-      patchLast((m) => (m ? { ...m, status: undefined } : m));
+      patchLast((m) => ({ ...m, status: undefined }));
+      streamingRef.current = false;
       setBusy(false);
       abortRef.current = null;
     }
@@ -175,7 +187,7 @@ export default function Chat() {
           <div className="pt-[18vh] text-center">
             <h1 className="text-3xl font-semibold tracking-tight">Selçuk AI</h1>
             <p className="mt-2 text-muted">Sohbet et, araştır, görsel üret, dosya analiz et.</p>
-            {models.length === 0 && <p className="mt-4 text-sm text-warn">Kurulu model yok. Model Kütüphanesi'nden bir model indir.</p>}
+            {models.length + cloudModels.length === 0 && <p className="mt-4 text-sm text-warn">Kullanılabilir model yok. Model Kütüphanesi'nden yerel model indir veya Ayarlar'dan ücretsiz bulut anahtarı ekle.</p>}
           </div>
         )}
         {messages.map((m, i) => (
@@ -270,8 +282,9 @@ export default function Chat() {
                 <option value="off">Düşünme: kapalı</option>
               </select>
               <select className="max-w-[160px] rounded-lg border border-line bg-panel-2 px-2 py-1 text-xs" value={model} onChange={(e) => setModel(e.target.value)} title="Model">
-                {models.length === 0 && <option value="">Model yok</option>}
-                {models.map((m) => <option key={m}>{m}</option>)}
+                {models.length + cloudModels.length === 0 && <option value="">Model yok</option>}
+                {models.length > 0 && <optgroup label="Yerel (filtresiz, veri sunucuda kalır)">{models.map((m) => <option key={m} value={m}>{m}</option>)}</optgroup>}
+                {cloudModels.length > 0 && <optgroup label="Ücretsiz bulut (kota sınırlı)">{cloudModels.map((m) => <option key={m} value={m}>{m.split(":").slice(1).join(" · ")}</option>)}</optgroup>}
               </select>
               <button className={`btn-ghost px-2 ${recording ? "text-err" : ""}`} disabled={!speechOk} title={speechOk ? "Sesli giriş" : "Ses modülü kurulu değil"} onClick={toggleRecord}>
                 <Mic className="h-4 w-4" />

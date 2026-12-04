@@ -4,6 +4,7 @@ import { LogOut, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { api, post } from "@/lib/api";
 import { useApi, useProviders } from "@/lib/hooks";
 import { Labels, PageHeader, StatusDot } from "@/components/ui";
+import CloudSettings from "@/components/CloudSettings";
 
 type Mem = { id: string; content: string; category: string; created_at: string };
 
@@ -29,7 +30,7 @@ export default function Settings() {
         </div>
         <p className="mb-3 text-xs text-muted">Her modül bağımsızdır; biri çalışmazsa diğerleri etkilenmez. Ücretli sağlayıcı yoktur ve kendiliğinden ücretli servise geçiş yapılmaz.</p>
         <div className="space-y-2">
-          {providers.map((p) => (
+          {providers.filter((p) => !p.id.startsWith("cloud-")).map((p) => (
             <div key={p.id} className="card flex flex-wrap items-start gap-3 py-3">
               <StatusDot ok={p.available} />
               <div className="min-w-0 flex-1">
@@ -47,6 +48,8 @@ export default function Settings() {
           ))}
         </div>
       </section>
+
+      <CloudSettings onChange={reload} />
 
       <section>
         <h2 className="mb-1 font-semibold">Hafıza</h2>

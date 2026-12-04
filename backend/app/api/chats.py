@@ -8,7 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.db import Chat, Message, SessionLocal, get_session, kv_get
 from ..providers import registry
-from ..providers.ollama import LLMError, ollama
+from ..providers.ollama import LLMError
+from ..services import llm
 from ..services import jobs
 from ..services.chat import build_messages, make_title
 from ..services.research import needs_research, run_research
@@ -126,7 +127,7 @@ async def send_message(chat_id: str, body: SendMessage, session: AsyncSession = 
         answer, thinking, meta = "", "", {"mode": body.mode}
         try:
             try:
-                model = await ollama.resolve_model(preferred)
+                model = await llm.resolve(preferred)
             except Exception as e:
                 model = None
                 if body.mode != "image":
@@ -141,7 +142,7 @@ async def send_message(chat_id: str, body: SendMessage, session: AsyncSession = 
                 prompt = body.content
                 if model:
                     try:
-                        prompt = (await ollama.complete(model, [{"role": "user", "content": IMAGE_PROMPT + body.content}])).strip() or prompt
+                        prompt = (await llm.complete(model, [{"role": "user", "content": IMAGE_PROMPT + body.content}])).strip() or prompt
                     except LLMError:
                         pass
                 job = await jobs.submit("image", {**body.image, "prompt": prompt})
@@ -181,8 +182,12 @@ async def send_message(chat_id: str, body: SendMessage, session: AsyncSession = 
                             meta["error"] = ev["text"]
                         yield ev
                 else:
-                    async for ev in ollama.chat_stream(model, messages, think=body.think):
-                        if ev["kind"] == "thinking":
+                    async for ev in llm.stream(model, messages, think=body.think):
+                        if ev["kind"] == "notice":
+                            meta["model"] = ev["model"]
+                            meta["notice"] = ev["text"]
+                            yield {"type": "warning", "text": ev["text"]}
+                        elif ev["kind"] == "thinking":
                             thinking += ev["text"]
                             yield {"type": "thinking", "text": ev["text"]}
                         else:
