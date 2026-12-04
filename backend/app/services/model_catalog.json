@@ -1,0 +1,31 @@
+{
+  "_note": "Öneri kataloğu (Aralık 2026 araştırması). Uygulama kurulu modelleri her zaman Ollama'dan canlı okur; bu liste yalnızca indirme önerisidir. Etiketler indirmeden önce ollama.com/library üzerinden doğrulanmalıdır. Boyutlar 4-bit quantize dosya boyutudur (yaklaşık).",
+  "llm": [
+    {"tag": "gemma4:e2b", "family": "Gemma 4", "params": "~5B (E2B)", "size_gb": 4.6, "license": "Apache-2.0", "use": "Zayıf donanım, hızlı sohbet", "vision": true},
+    {"tag": "gemma4:e4b", "family": "Gemma 4", "params": "~8B (E4B)", "size_gb": 6.6, "license": "Apache-2.0", "use": "8 GB GPU / 16 GB RAM için genel sohbet", "vision": true},
+    {"tag": "qwen3.5:9b", "family": "Qwen 3.5", "params": "9.7B", "size_gb": 6.0, "license": "Apache-2.0", "use": "Türkçe dahil çok dilli genel kullanım", "vision": false},
+    {"tag": "gemma4:12b", "family": "Gemma 4", "params": "12B", "size_gb": 8.0, "license": "Apache-2.0", "use": "12 GB GPU için dengeli kalite", "vision": true},
+    {"tag": "gpt-oss:20b", "family": "gpt-oss", "params": "21B (3.6B aktif, MoE)", "size_gb": 14.0, "license": "Apache-2.0", "use": "Akıl yürütme, araç kullanımı", "vision": false},
+    {"tag": "qwen3.8:27b", "family": "Qwen 3.8", "params": "27.8B", "size_gb": 18.0, "license": "Apache-2.0", "use": "Kodlama, ajan görevleri, en yüksek yerel kalite (24 GB)", "vision": false},
+    {"tag": "gemma4:31b", "family": "Gemma 4", "params": "31B", "size_gb": 19.0, "license": "Apache-2.0", "use": "24 GB GPU iş istasyonu", "vision": true},
+    {"tag": "phi4-mini", "family": "Phi-4", "params": "3.8B", "size_gb": 2.5, "license": "MIT", "use": "Çok düşük donanım (CPU)", "vision": false},
+    {"tag": "nomic-embed-text", "family": "Embedding", "params": "137M", "size_gb": 0.3, "license": "Apache-2.0", "use": "Vektör arama / hafıza (Aşama 7)", "vision": false, "embedding": true}
+  ],
+  "image": [
+    {"name": "Qwen-Image-2512", "license": "Apache-2.0", "min_vram_gb": 12, "note": "Ticari kullanım serbest, metin yazdırmada güçlü; ComfyUI yerel desteği var. 4-bit offload ile daha düşük VRAM mümkün."},
+    {"name": "FLUX.2 [klein] 4B", "license": "Apache-2.0", "min_vram_gb": 13, "note": "Hızlı, açık lisans. FLUX.2 [dev] ve klein 9B ticari olmayan lisanstadır."},
+    {"name": "Stable Diffusion XL 1.0", "license": "CreativeML Open RAIL++-M", "min_vram_gb": 8, "note": "Yerleşik checkpoint iş akışıyla doğrudan çalışır; en düşük giriş eşiği."},
+    {"name": "Stable Diffusion 3.5", "license": "Stability Community License", "min_vram_gb": 10, "note": "Yıllık geliri 1M$ altındakiler için ücretsiz ticari kullanım."}
+  ],
+  "video": [
+    {"name": "Wan 2.2 TI2V-5B", "license": "Apache-2.0", "min_vram_gb": 8, "note": "Önerilen varsayılan. GGUF + offload ile 8 GB; resmi kartta 24 GB. 720p 24fps."},
+    {"name": "Wan 2.2 A14B", "license": "Apache-2.0", "min_vram_gb": 24, "note": "Quantize ile 24 GB; tam kalite tek GPU'da ~80 GB."},
+    {"name": "LTX-2.x", "license": "LTX Open Weights (gelir eşikli)", "min_vram_gb": 12, "note": "Senkron ses + video. Belirli gelir eşiğinin üstünde ücretli lisans gerekir."},
+    {"name": "HunyuanVideo 1.5", "license": "Tencent Community License", "min_vram_gb": 14, "note": "AB, Birleşik Krallık ve Güney Kore'de lisans kapsamı dışındadır — Türkiye'de kullanılabilir, yine de lisansı okuyun."}
+  ],
+  "speech": [
+    {"name": "faster-whisper (Whisper small/medium)", "license": "MIT", "note": "Türkçe STT, CPU'da çalışır."},
+    {"name": "Piper tr_TR-dfki-medium", "license": "Piper: GPL-3.0 (piper1-gpl) · ses modeli lisansı model kartında", "note": "Tek resmi Türkçe Piper sesi, CPU'da gerçek zamandan hızlı."},
+    {"name": "Kokoro-82M", "license": "Apache-2.0", "note": "Resmi Türkçe sesi yok; topluluk Türkçe ince ayarları mevcut (veri lisansı CC BY-SA)."}
+  ]
+}

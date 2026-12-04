@@ -1,0 +1,5 @@
+# Ses modülü (opsiyonel). Kurulmazsa Ses Stüdyosu "Kurulmamış" görünür.
+# faster-whisper: MIT lisans. İlk kullanımda model ağırlıkları Hugging Face'ten indirilir.
+faster-whisper>=1.0
+# piper-tts: piper1-gpl projesi GPL-3.0 lisanslıdır (ayrı süreç/paket olarak kullanılır).
+piper-tts>=1.3

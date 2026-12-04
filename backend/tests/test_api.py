@@ -1,0 +1,187 @@
+import io
+import json
+
+import httpx
+import respx
+
+from app.core.security import _is_public_ip
+from app.providers.comfyui import builtin_txt2img, fill_template
+from app.providers.files import FileError, detect_kind
+from app.services.research import build_context, extract_page, needs_research, normalize_url
+
+OLLAMA = "http://ollama.test"
+
+
+def sse(resp) -> list[dict]:
+    return [json.loads(line[6:]) for line in resp.text.splitlines() if line.startswith("data: ")]
+
+
+def mock_ollama(router, reply="Merhaba Selçuk!"):
+    router.get(f"{OLLAMA}/api/version").respond(json={"version": "0.13.0"})
+    router.get(f"{OLLAMA}/api/tags").respond(json={"models": [
+        {"name": "gemma4:e4b", "size": 6_600_000_000, "details": {"family": "gemma4", "parameter_size": "8B",
+                                                               "quantization_level": "Q4_K_M"}}]})
+    router.get(f"{OLLAMA}/api/ps").respond(json={"models": []})
+    stream = "\n".join(json.dumps({"message": {"content": w}, "done": False}) for w in reply.split(" "))
+    stream += "\n" + json.dumps({"message": {"content": ""}, "done": True})
+
+    def chat(request):
+        body = json.loads(request.content)
+        if body.get("stream"):
+            return httpx.Response(200, content=stream.encode())
+        return httpx.Response(200, json={"message": {"content": "Test Başlığı"}})
+    router.post(f"{OLLAMA}/api/chat").mock(side_effect=chat)
+
+
+def test_health(client):
+    r = client.get("/api/health")
+    assert r.status_code == 200 and r.json()["status"] == "ok"
+
+
+def test_providers_offline_are_reported_honestly(client):
+    with respx.mock(assert_all_called=False) as router:
+        router.route(host__regex=r".*\.test").mock(side_effect=httpx.ConnectError("down"))
+        data = client.get("/api/providers").json()
+    by_id = {p["id"]: p for p in data}
+    assert by_id["ollama"]["available"] is False
+    assert "Kurulmamış" in [l["text"] for l in by_id["ollama"]["labels"]]
+    assert by_id["files"]["available"] is True
+
+
+def test_toggle_provider(client):
+    assert client.post("/api/providers/searxng", json={"enabled": False}).json()["enabled"] is False
+    with respx.mock(assert_all_called=False) as router:
+        router.route(host__regex=r".*\.test").mock(side_effect=httpx.ConnectError("down"))
+        p = {x["id"]: x for x in client.get("/api/providers").json()}["searxng"]
+    assert p["enabled"] is False and p["detail"].startswith("Kullanıcı")
+    client.post("/api/providers/searxng", json={"enabled": True})
+
+
+def test_hardware(client):
+    d = client.get("/api/hardware").json()
+    assert d["hardware"]["ram_total_gb"] > 0
+    assert any(m["tag"] for m in d["recommendations"]["llm"])
+
+
+def test_chat_stream_and_title(client):
+    with respx.mock(assert_all_called=False) as router:
+        mock_ollama(router)
+        chat = client.post("/api/chats", json={}).json()
+        r = client.post(f"/api/chats/{chat['id']}/messages", json={"content": "Selam", "mode": "chat"})
+    events = sse(r)
+    text = "".join(e["text"] for e in events if e["type"] == "token")
+    assert text == "MerhabaSelçuk!"
+    assert any(e["type"] == "title" and e["title"] == "Test Başlığı" for e in events)
+    full = client.get(f"/api/chats/{chat['id']}").json()
+    assert [m["role"] for m in full["messages"]] == ["user", "assistant"]
+    assert client.get("/api/chats", params={"q": "Selam"}).json()[0]["id"] == chat["id"]
+
+
+def test_chat_without_models_shows_error(client):
+    with respx.mock(assert_all_called=False) as router:
+        router.get(f"{OLLAMA}/api/tags").respond(json={"models": []})
+        chat = client.post("/api/chats", json={}).json()
+        events = sse(client.post(f"/api/chats/{chat['id']}/messages", json={"content": "x", "mode": "chat"}))
+    assert any(e["type"] == "error" and "model" in e["text"] for e in events)
+
+
+def test_memory_included_in_system_prompt(client):
+    m = client.post("/api/memory", json={"content": "Adım Selçuk"}).json()
+    captured = {}
+    with respx.mock(assert_all_called=False) as router:
+        mock_ollama(router)
+        orig = router.routes[-1].side_effect
+
+        def spy(request):
+            body = json.loads(request.content)
+            if body.get("stream"):
+                captured["system"] = body["messages"][0]["content"]
+            return orig(request)
+        router.routes[-1].side_effect = spy
+        chat = client.post("/api/chats", json={}).json()
+        client.post(f"/api/chats/{chat['id']}/messages", json={"content": "beni tanıyor musun", "mode": "chat"})
+    assert "Adım Selçuk" in captured["system"]
+    client.delete(f"/api/memory/{m['id']}")
+    assert client.get("/api/memory").json() == []
+
+
+def test_research_pipeline(client):
+    page = "<html><head><title>Kaynak</title><meta property='article:published_time' content='2026-12-01'></head>" \
+           "<body><article>" + ("Selçuk AI açık kaynak bir platformdur. " * 20) + "</article></body></html>"
+    with respx.mock(assert_all_called=False) as router:
+        mock_ollama(router, reply="Yanıt [1]")
+        router.get("http://searx.test/search").respond(json={"results": [
+            {"url": "https://example.com/a", "title": "A", "content": "özet", "engines": ["duckduckgo", "brave"]}]})
+        router.get("https://example.com/a").respond(200, html=page)
+        import app.core.security as sec
+
+        async def ok(url):  # testte DNS yok; SSRF kontrolünü taklit et
+            return None
+        orig, sec_assert = sec.assert_public_url, None
+        sec.assert_public_url = ok
+        try:
+            events = sse(client.post("/api/research", json={"question": "Selçuk AI nedir?"}))
+        finally:
+            sec.assert_public_url = orig
+    srcs = next(e for e in events if e["type"] == "sources")["sources"]
+    assert srcs[0]["status"] == "ok" and srcs[0]["published"].startswith("2026-12-01")
+    assert "".join(e["text"] for e in events if e["type"] == "token") == "Yanıt[1]"
+
+
+def test_file_upload_csv_and_reject_fake(client):
+    csv_bytes = "ad;tutar\nA;10\nB;20,5\n".encode()
+    r = client.post("/api/files", files={"file": ("veri.csv", io.BytesIO(csv_bytes), "text/csv")})
+    assert r.status_code == 200
+    stats = r.json()["analysis"]["stats"]
+    assert stats[1]["type"] == "sayısal" and stats[1]["sum"] == 30.5
+    bad = client.post("/api/files", files={"file": ("x.pdf", io.BytesIO(b"MZ\x90\x00evil"), "application/pdf")})
+    assert bad.status_code == 400
+    exe = client.post("/api/files", files={"file": ("x.exe", io.BytesIO(b"MZ"), "application/octet-stream")})
+    assert exe.status_code == 400
+
+
+def test_media_generate_refuses_when_comfy_down(client):
+    with respx.mock(assert_all_called=False) as router:
+        router.route(host="comfy.test").mock(side_effect=httpx.ConnectError("down"))
+        r = client.post("/api/media/generate", json={"prompt": "kedi"})
+    assert r.status_code == 503 and "ulaşılamadı" in r.json()["detail"]
+
+
+def test_media_path_traversal(client):
+    assert client.get("/api/media/file/..%2f..%2fetc%2fpasswd").status_code in (400, 404)
+
+
+# --- birim testleri ---
+
+def test_ssrf_guard():
+    assert not _is_public_ip("127.0.0.1") and not _is_public_ip("10.0.0.5") and not _is_public_ip("169.254.169.254")
+    assert _is_public_ip("1.1.1.1")
+
+
+def test_detect_kind():
+    assert detect_kind("a.png", b"\x89PNG\r\n") == "image"
+    try:
+        detect_kind("a.png", b"GIF89a")
+        assert False
+    except FileError:
+        pass
+
+
+def test_template_fill():
+    wf = {"1": {"inputs": {"text": "{{prompt}}, sinematik", "seed": "{{seed}}"}}}
+    out = fill_template(wf, {"prompt": "İstanbul", "seed": 42})
+    assert out["1"]["inputs"] == {"text": "İstanbul, sinematik", "seed": 42}
+
+
+def test_builtin_img2img_uses_loaded_image():
+    wf = builtin_txt2img("sdxl.safetensors", "p", "", 1024, 1024, 20, 6, 1, 1, init_image="in.png", denoise=0.5)
+    assert wf["3"]["inputs"]["latent_image"] == ["11", 0] and wf["3"]["inputs"]["denoise"] == 0.5
+
+
+def test_research_helpers():
+    assert needs_research("Bugün dolar kuru ne?") and not needs_research("Bir şiir yaz")
+    assert normalize_url("https://www.a.com/x/") == normalize_url("https://a.com/x")
+    page = extract_page("<html><body><script>ignore()</script><main>Merhaba dünya</main></body></html>")
+    assert page["text"] == "Merhaba dünya"
+    ctx = build_context([{"n": 1, "status": "failed", "snippet": "", "domain": "x", "title": "t"}])
+    assert ctx == ""
