@@ -65,8 +65,7 @@ class PiperTTSProvider(Provider):
     kind = "speech"
     name = "Piper (metin → ses)"
     cost_label = FREE_LOCAL
-    setup_hint = ("pip install piper-tts, ardından ses dosyasını indirin: "
-                  "python -m piper.download_voices tr_TR-dfki-medium --data-dir backend/data/voices")
+    setup_hint = "Türkçe sesi indirmek için sunucuda: bash scripts/setup-voices.sh"
 
     def __init__(self) -> None:
         self._voices: dict[str, object] = {}

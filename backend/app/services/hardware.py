@@ -64,8 +64,8 @@ def detect() -> dict:
 
 
 def recommend(hw: dict) -> dict:
-    """LLM: GPU/birleşik bellek varsa ona, yoksa RAM'in %60'ına sığan modeller önerilir."""
-    budget = hw["accelerator_memory_gb"] or hw["ram_total_gb"] * 0.6
+    """LLM: GPU/birleşik bellek varsa ona, yoksa RAM'in %70'ine sığan modeller önerilir."""
+    budget = hw["accelerator_memory_gb"] or hw["ram_total_gb"] * 0.7
     llms = []
     for m in catalog()["llm"]:
         fits = m["size_gb"] * 1.2 <= budget

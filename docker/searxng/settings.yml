@@ -1,0 +1,17 @@
+# SearXNG — yalnızca iç ağda (backend erişir), dışarıya açık değil.
+use_default_settings: true
+general:
+  instance_name: "Selçuk AI Search"
+search:
+  safe_search: 0
+  default_lang: "tr"
+  formats:
+    - html
+    - json
+server:
+  # secret_key SEARXNG_SECRET ortam değişkeninden gelir
+  limiter: false
+  image_proxy: false
+  public_instance: false
+outgoing:
+  request_timeout: 6.0

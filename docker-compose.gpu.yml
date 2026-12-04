@@ -1,0 +1,30 @@
+# NVIDIA GPU'lu sunucular için ek katman:
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+# Gereksinim: NVIDIA sürücüsü + nvidia-container-toolkit.
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+
+  comfyui:
+    build: ./docker/comfyui
+    restart: unless-stopped
+    expose: ["8188"]
+    volumes:
+      - comfy_models:/opt/ComfyUI/models
+      - comfy_output:/opt/ComfyUI/output
+      - comfy_custom_nodes:/opt/ComfyUI/custom_nodes
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+
+  backend:
+    depends_on: [ollama, searxng, comfyui]
+
+volumes:
+  comfy_models:
+  comfy_output:
+  comfy_custom_nodes:

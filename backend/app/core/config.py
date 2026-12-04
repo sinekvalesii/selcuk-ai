@@ -11,7 +11,9 @@ class Settings(BaseSettings):
     workflows_dir: Path = Path("../storage/workflows")
     database_url: str = ""  # boşsa data_dir/selcuk.db
     cors_origins: str = "http://localhost:3000"
-    api_token: str = ""  # boşsa yerel tek kullanıcı modu (yalnızca localhost'ta çalıştırın)
+    api_token: str = ""  # sunucuda zorunlu: giriş parolası/erişim anahtarı (min. 24 karakter önerilir)
+    require_auth: bool = True  # True iken api_token boşsa uygulama başlamaz
+    cookie_secure: bool = True  # HTTPS arkasında True; yalnızca yerel geliştirmede False
 
     ollama_url: str = "http://localhost:11434"
     default_model: str = ""

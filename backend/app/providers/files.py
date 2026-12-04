@@ -16,13 +16,13 @@ from .base import FREE_LOCAL, Health, Provider
 ALLOWED = {
     ".pdf": "pdf", ".docx": "docx", ".xlsx": "xlsx", ".csv": "csv", ".txt": "text", ".md": "text",
     ".json": "json", ".jpg": "image", ".jpeg": "image", ".png": "image", ".webp": "image",
-    ".mp4": "video", ".mp3": "audio", ".wav": "audio", ".m4a": "audio",
+    ".mp4": "video", ".mp3": "audio", ".wav": "audio", ".m4a": "audio", ".webm": "audio", ".ogg": "audio",
 }
 
 MAGIC = {
     "pdf": [b"%PDF"], "docx": [b"PK\x03\x04"], "xlsx": [b"PK\x03\x04"],
     "image": [b"\xff\xd8\xff", b"\x89PNG", b"RIFF"],
-    "audio": [b"ID3", b"\xff\xfb", b"\xff\xf3", b"\xff\xf2", b"RIFF", b"\x00\x00\x00"],
+    "audio": [b"ID3", b"\xff\xfb", b"\xff\xf3", b"\xff\xf2", b"RIFF", b"\x00\x00\x00", b"\x1aE\xdf\xa3", b"OggS"],
     "video": [b"\x00\x00\x00"],
 }
 

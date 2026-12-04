@@ -1,5 +1,7 @@
 """Güvenlik: kimlik doğrulama, rate limiting, SSRF koruması, güvenli dosya yolu."""
 import asyncio
+import hashlib
+import hmac
 import ipaddress
 import secrets
 import socket
@@ -16,6 +18,31 @@ from starlette.responses import JSONResponse
 from .config import settings
 
 
+COOKIE_NAME = "selcuk_session"
+PUBLIC_PATHS = {"/api/health", "/api/auth/login", "/api/auth/logout", "/api/auth/status"}
+
+
+def session_value() -> str:
+    """Çerezde parolanın kendisi değil, HMAC'i tutulur."""
+    return hmac.new(settings.api_token.encode(), b"selcuk-ai-session-v1", hashlib.sha256).hexdigest()
+
+
+def is_authenticated(request: Request) -> bool:
+    if not settings.api_token:
+        return not settings.require_auth
+    bearer = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+    if bearer and secrets.compare_digest(bearer, settings.api_token):
+        return True
+    cookie = request.cookies.get(COOKIE_NAME, "")
+    return bool(cookie) and secrets.compare_digest(cookie, session_value())
+
+
+def client_ip(request: Request) -> str:
+    # Caddy arkasında gerçek IP X-Forwarded-For'un ilk elemanıdır (Caddy güvenilir tek proxy).
+    fwd = request.headers.get("x-forwarded-for")
+    return fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "unknown")
+
+
 class AuthAndRateLimitMiddleware(BaseHTTPMiddleware):
     def __init__(self, app):
         super().__init__(app)
@@ -23,16 +50,13 @@ class AuthAndRateLimitMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
-        if request.method == "OPTIONS" or not path.startswith("/api") or path == "/api/health":
+        if request.method == "OPTIONS" or not path.startswith("/api"):
             return await call_next(request)
 
-        if settings.api_token:
-            header = request.headers.get("authorization", "")
-            token = header.removeprefix("Bearer ").strip() or request.query_params.get("token", "")
-            if not secrets.compare_digest(token, settings.api_token):
-                return JSONResponse({"detail": "Yetkisiz. Geçerli API token gerekli."}, status_code=401)
+        if path not in PUBLIC_PATHS and not is_authenticated(request):
+            return JSONResponse({"detail": "Giriş gerekli."}, status_code=401)
 
-        ip = request.client.host if request.client else "unknown"
+        ip = client_ip(request)
         now = time.monotonic()
         q = self.hits[ip]
         while q and now - q[0] > 60:

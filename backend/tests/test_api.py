@@ -185,3 +185,25 @@ def test_research_helpers():
     assert page["text"] == "Merhaba dünya"
     ctx = build_context([{"n": 1, "status": "failed", "snippet": "", "domain": "x", "title": "t"}])
     assert ctx == ""
+
+
+def test_auth_required_and_cookie_login(anon):
+    assert anon.get("/api/chats").status_code == 401
+    assert anon.get("/api/health").status_code == 200
+    assert anon.post("/api/auth/login", json={"password": "yanlis"}).status_code == 401
+    r = anon.post("/api/auth/login", json={"password": "test-token-123456"})
+    assert r.status_code == 200 and "httponly" in r.headers["set-cookie"].lower()
+    assert "test-token" not in r.headers["set-cookie"]  # çerezde parola yok
+    assert anon.get("/api/chats").status_code == 200
+    anon.post("/api/auth/logout")
+    anon.cookies.clear()
+    assert anon.get("/api/chats").status_code == 401
+
+
+def test_browser_voice_formats_and_recommendation():
+    assert detect_kind("kayit.webm", b"\x1aE\xdf\xa3\x01") == "audio"
+    assert detect_kind("kayit.ogg", b"OggS\x00") == "audio"
+    from app.services.hardware import recommend
+    rec = recommend({"accelerator_memory_gb": 0, "ram_total_gb": 12, "accelerator": "cpu"})
+    assert rec["suggested_default"] and any("GPU" in a for a in rec["alternatives"])
+    assert not any(m["fits"] for m in rec["media"])

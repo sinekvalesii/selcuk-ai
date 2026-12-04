@@ -1,0 +1,11 @@
+{
+  "name": "Selçuk AI",
+  "short_name": "Selçuk AI",
+  "description": "Kişisel yapay zekâ platformu — selcukyus / M. Selçuk",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#101114",
+  "theme_color": "#101114",
+  "lang": "tr",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
