@@ -1,0 +1,18 @@
+# Ev sunucusu katmanı — dışarıya port açılmaz, HTTPS'i Tailscale veya Cloudflare Tunnel sağlar.
+#   Tailscale:  docker compose -f docker-compose.yml -f docker-compose.home.yml up -d
+#   Cloudflare: docker compose -f docker-compose.yml -f docker-compose.home.yml --profile cloudflare up -d
+services:
+  caddy:
+    ports: !override
+      - "127.0.0.1:8080:80"
+    environment:
+      SELCUK_SITE_ADDRESS: ":80"
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: [cloudflare]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN .env içinde tanımlı olmalı}
+    depends_on: [caddy]

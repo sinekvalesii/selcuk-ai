@@ -1,5 +1,6 @@
-# Selçuk AI — tek giriş noktası. Alan adı varsa Let's Encrypt ile otomatik HTTPS.
-{$SELCUK_DOMAIN:localhost} {
+# Selçuk AI — tek giriş noktası.
+# public: alan adı → Let's Encrypt ile otomatik HTTPS · tailscale/cloudflare: ":80" (HTTPS'i tünel sağlar)
+{$SELCUK_SITE_ADDRESS:localhost} {
 	encode zstd gzip
 	request_body {
 		max_size 60MB

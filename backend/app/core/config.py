@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     fetch_timeout: float = 15.0
     fetch_max_bytes: int = 2_000_000
     context_char_budget: int = 24_000
+    # Ollama varsayılanı <24 GB VRAM'de 4k token: uzun belge/araştırma bağlamı sessizce kesilmesin diye yükseltilir.
+    num_ctx: int = 16_384
+    file_char_budget: int = 20_000  # sohbete eklenen dosyalar için toplam karakter bütçesi
 
     # Ücretsizlik politikası: ücretli sağlayıcılar varsayılan kapalı, kod tabanında ücretli sağlayıcı yok.
     enable_paid_providers: bool = False

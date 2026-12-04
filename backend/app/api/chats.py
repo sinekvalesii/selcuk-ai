@@ -93,6 +93,7 @@ class SendMessage(BaseModel):
     mode: Literal["auto", "chat", "research", "image"] = "auto"
     file_ids: list[str] = []
     image: dict = {}
+    think: bool | None = None  # None: modelin varsayılanı
 
 
 IMAGE_PROMPT = ("Aşağıdaki isteği bir görsel üretim modeli için ayrıntılı, tek paragraf İngilizce prompt'a çevir. "
@@ -122,7 +123,7 @@ async def send_message(chat_id: str, body: SendMessage, session: AsyncSession = 
     search_on = await registry.is_enabled(session, "searxng")
 
     async def gen():
-        answer, meta = "", {"mode": body.mode}
+        answer, thinking, meta = "", "", {"mode": body.mode}
         try:
             try:
                 model = await ollama.resolve_model(preferred)
@@ -167,9 +168,11 @@ async def send_message(chat_id: str, body: SendMessage, session: AsyncSession = 
                 if research:
                     meta["research"] = True
                     history = [m for m in messages[1:-1]]
-                    async for ev in run_research(body.content, model, history):
+                    async for ev in run_research(body.content, model, history, think=body.think):
                         if ev["type"] == "token":
                             answer += ev["text"]
+                        elif ev["type"] == "thinking":
+                            thinking += ev["text"]
                         elif ev["type"] == "sources":
                             meta["sources"] = ev["sources"]
                         elif ev["type"] == "queries":
@@ -178,9 +181,13 @@ async def send_message(chat_id: str, body: SendMessage, session: AsyncSession = 
                             meta["error"] = ev["text"]
                         yield ev
                 else:
-                    async for piece in ollama.chat_stream(model, messages):
-                        answer += piece
-                        yield {"type": "token", "text": piece}
+                    async for ev in ollama.chat_stream(model, messages, think=body.think):
+                        if ev["kind"] == "thinking":
+                            thinking += ev["text"]
+                            yield {"type": "thinking", "text": ev["text"]}
+                        else:
+                            answer += ev["text"]
+                            yield {"type": "token", "text": ev["text"]}
             if first:
                 title = await make_title(model, body.content) if model else body.content[:60]
                 async with SessionLocal() as s:
@@ -192,6 +199,8 @@ async def send_message(chat_id: str, body: SendMessage, session: AsyncSession = 
             meta["error"] = str(e)
             yield {"type": "error", "text": str(e)}
         finally:
+            if thinking:
+                meta["thinking"] = thinking[:20_000]
             if answer or meta.get("error"):
                 await _save_assistant(chat_id, answer or f"⚠️ {meta['error']}", meta)
         yield {"type": "done"}

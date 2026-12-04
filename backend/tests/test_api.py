@@ -22,11 +22,16 @@ def mock_ollama(router, reply="Merhaba Selçuk!"):
         {"name": "gemma4:e4b", "size": 6_600_000_000, "details": {"family": "gemma4", "parameter_size": "8B",
                                                                "quantization_level": "Q4_K_M"}}]})
     router.get(f"{OLLAMA}/api/ps").respond(json={"models": []})
-    stream = "\n".join(json.dumps({"message": {"content": w}, "done": False}) for w in reply.split(" "))
+    router.post(f"{OLLAMA}/api/show").respond(json={"capabilities": ["completion", "thinking"], "details": {}})
+    stream = json.dumps({"message": {"content": "", "thinking": "düşünüyorum"}, "done": False}) + "\n"
+    stream += "\n".join(json.dumps({"message": {"content": w}, "done": False}) for w in reply.split(" "))
     stream += "\n" + json.dumps({"message": {"content": ""}, "done": True})
 
     def chat(request):
         body = json.loads(request.content)
+        assert body["options"]["num_ctx"] >= 8192
+        if not body.get("stream"):
+            assert body.get("think") is False  # yardımcı çağrılarda düşünme kapalı
         if body.get("stream"):
             return httpx.Response(200, content=stream.encode())
         return httpx.Response(200, json={"message": {"content": "Test Başlığı"}})
@@ -207,3 +212,54 @@ def test_browser_voice_formats_and_recommendation():
     rec = recommend({"accelerator_memory_gb": 0, "ram_total_gb": 12, "accelerator": "cpu"})
     assert rec["suggested_default"] and any("GPU" in a for a in rec["alternatives"])
     assert not any(m["fits"] for m in rec["media"])
+
+
+def test_chat_streams_thinking_separately(client):
+    with respx.mock(assert_all_called=False) as router:
+        mock_ollama(router)
+        chat = client.post("/api/chats", json={}).json()
+        events = sse(client.post(f"/api/chats/{chat['id']}/messages", json={"content": "x", "mode": "chat"}))
+    assert [e["text"] for e in events if e["type"] == "thinking"] == ["düşünüyorum"]
+    saved = client.get(f"/api/chats/{chat['id']}").json()["messages"][-1]
+    assert saved["meta"]["thinking"] == "düşünüyorum" and "düşünüyorum" not in saved["content"]
+
+
+def test_think_tag_splitter_handles_split_tags():
+    from app.providers.ollama import ThinkTagSplitter, strip_think
+    sp = ThinkTagSplitter()
+    out = []
+    for chunk in ["Mer", "<thi", "nk>gizli plan</th", "ink>haba"]:
+        out += sp.feed(chunk)
+    out += sp.flush()
+    joined = {k: "".join(e["text"] for e in out if e["kind"] == k) for k in ("content", "thinking")}
+    assert joined == {"content": "Merhaba", "thinking": "gizli plan"}
+    assert strip_think("<think>x</think>Başlık") == "Başlık"
+
+
+def test_bm25_selects_relevant_turkish_chunk():
+    from app.services.retrieval import select_relevant, tokenize
+    assert tokenize("İstanbul'daki IŞIKLAR") == ["istan", "daki", "ışıkl"]
+    filler = "\n\n".join(f"Bölüm {i}: genel lojistik süreçleri ve depo yönetimi anlatılmaktadır." * 5 for i in range(60))
+    target = "Garanti süresi: Ürünlerin garantisi teslim tarihinden itibaren 24 aydır."
+    text = filler[: len(filler) // 2] + "\n\n" + target + "\n\n" + filler[len(filler) // 2:]
+    body, info = select_relevant(text, "Ürünün garanti süresi kaç ay?", budget=3000)
+    assert info["retrieval"] == "bm25" and "24 aydır" in body and len(body) <= 3000 + 200
+
+
+def test_followup_question_keeps_file_context(client):
+    captured = []
+    with respx.mock(assert_all_called=False) as router:
+        mock_ollama(router)
+        orig = router.routes[-1].side_effect
+
+        def spy(request):
+            body = json.loads(request.content)
+            if body.get("stream"):
+                captured.append(body["messages"][-1]["content"])
+            return orig(request)
+        router.routes[-1].side_effect = spy
+        f = client.post("/api/files", files={"file": ("not.txt", io.BytesIO("Gizli kod: 4417".encode()), "text/plain")}).json()
+        chat = client.post("/api/chats", json={}).json()
+        client.post(f"/api/chats/{chat['id']}/messages", json={"content": "Dosyayı oku", "mode": "chat", "file_ids": [f["id"]]})
+        client.post(f"/api/chats/{chat['id']}/messages", json={"content": "Kod neydi?", "mode": "chat"})
+    assert "4417" in captured[0] and "4417" in captured[1]

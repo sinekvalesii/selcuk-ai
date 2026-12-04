@@ -23,12 +23,13 @@ export default function Research() {
   const [engines, setEngines] = useState<string[]>([]);
   const [sources, setSources] = useState<Source[]>([]);
   const [answer, setAnswer] = useState("");
+  const [thinking, setThinking] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
   async function run() {
     if (!question.trim()) return;
-    setBusy(true); setTopic(question); setStep("plan"); setQueries([]); setEngines([]); setSources([]); setAnswer(""); setErrors([]);
+    setBusy(true); setTopic(question); setStep("plan"); setQueries([]); setEngines([]); setSources([]); setAnswer(""); setThinking(""); setErrors([]);
     try {
       await stream("/api/research", { question }, (ev) => {
         if (ev.type === "status") setStep(ev.step);
@@ -36,6 +37,7 @@ export default function Research() {
         else if (ev.type === "search_results") setEngines(ev.engines);
         else if (ev.type === "sources") setSources(ev.sources);
         else if (ev.type === "token") setAnswer((a) => a + ev.text);
+        else if (ev.type === "thinking") setThinking((t) => t + ev.text);
         else if (ev.type === "error" || ev.type === "warning") setErrors((e) => [...e, ev.text]);
       });
     } catch (e: any) {
@@ -62,6 +64,12 @@ export default function Research() {
               <p className="label">Araştırma konusu</p>
               <p className="mb-4 font-medium">{topic}</p>
               {errors.map((e, i) => <p key={i} className="mb-2 rounded-lg border border-err/30 bg-err/5 px-3 py-2 text-sm text-err">{e}</p>)}
+              {thinking && (
+                <details className="mb-3 rounded-lg border border-line px-3 py-2 text-sm" open={!answer}>
+                  <summary className="cursor-pointer text-xs text-muted">Düşünce süreci</summary>
+                  <p className="mt-2 max-h-64 overflow-y-auto whitespace-pre-wrap text-xs text-muted">{thinking}</p>
+                </details>
+              )}
               {answer ? <Markdown>{answer}</Markdown> : busy && <p className="text-sm text-muted">Yanıt hazırlanıyor…</p>}
             </div>
             <aside className="space-y-4">

@@ -15,3 +15,21 @@ server:
   public_instance: false
 outgoing:
   request_timeout: 6.0
+
+# Anahtarsız çalışan, Türkçe sonuç veren motorlar. Google sık sık CAPTCHA/hız sınırı uyguladığı için
+# tek başına güvenilmez; birden fazla motor birlikte kullanılır.
+engines:
+  - name: duckduckgo
+    disabled: false
+  - name: brave
+    disabled: false
+  - name: bing
+    disabled: false
+  - name: startpage
+    disabled: false
+  - name: mojeek
+    disabled: false
+  - name: wikipedia
+    disabled: false
+  - name: google
+    disabled: false

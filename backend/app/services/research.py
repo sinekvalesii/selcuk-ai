@@ -160,7 +160,8 @@ def public_source(s: dict) -> dict:
     return {k: s.get(k) for k in ("n", "url", "title", "domain", "published", "status", "error", "engines")}
 
 
-async def run_research(question: str, model: str, history: list[dict] | None = None) -> AsyncIterator[dict]:
+async def run_research(question: str, model: str, history: list[dict] | None = None,
+                       think: bool | None = None) -> AsyncIterator[dict]:
     yield {"type": "status", "step": "plan", "text": "Arama sorguları hazırlanıyor"}
     queries = await plan_queries(question, model)
     yield {"type": "queries", "queries": queries}
@@ -188,6 +189,6 @@ async def run_research(question: str, model: str, history: list[dict] | None = N
     messages = [{"role": "system", "content": SYSTEM_RESEARCH.format(today=date.today().isoformat())}]
     messages += (history or [])[-6:]
     messages.append({"role": "user", "content": f"KAYNAKLAR:\n{context}\n\nSORU: {question}"})
-    async for piece in ollama.chat_stream(model, messages, {"temperature": 0.3}):
-        yield {"type": "token", "text": piece}
+    async for ev in ollama.chat_stream(model, messages, {"temperature": 0.3}, think=think):
+        yield {"type": "token" if ev["kind"] == "content" else "thinking", "text": ev["text"]}
     yield {"type": "status", "step": "done", "text": "Araştırma tamamlandı"}

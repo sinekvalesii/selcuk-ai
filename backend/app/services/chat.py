@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.config import settings
 from ..core.db import Chat, FileRecord, Memory, Message, Project
 from ..providers.ollama import LLMError, ollama
+from .retrieval import select_relevant
 
 SYSTEM_BASE = """Sen Selçuk AI'sın: selcukyus (M. Selçuk) tarafından geliştirilen, yerel ve açık kaynak modellerle çalışan kişisel yapay zekâ asistanı.
 Bugünün tarihi: {today}. Kullanıcının dilinde (varsayılan Türkçe) yanıt ver. Markdown kullanabilirsin.
@@ -46,17 +47,21 @@ def fit_history(messages: list[Message], budget: int) -> tuple[list[dict], int]:
     return list(reversed(out)), dropped
 
 
-async def attachments(session: AsyncSession, file_ids: list[str]) -> tuple[str, list[str], list[dict]]:
+async def attachments(session: AsyncSession, file_ids: list[str], query: str,
+                      image_ids: set[str] | None = None) -> tuple[str, list[str], list[dict]]:
+    """Dosya içeriğini bağlama ekler. Bütçeyi aşan dosyalarda soruyla ilgili bölümler BM25 ile seçilir."""
     text_parts, images, meta = [], [], []
-    for fid in file_ids:
-        f = await session.get(FileRecord, fid)
-        if not f:
-            continue
+    records = [f for fid in file_ids if (f := await session.get(FileRecord, fid))]
+    per_file = settings.file_char_budget // max(1, sum(1 for f in records if f.extracted_text))
+    for f in records:
         meta.append({"id": f.id, "filename": f.filename, "kind": f.kind})
-        if f.kind == "image":
+        if f.kind == "image" and (image_ids is None or f.id in image_ids):
             images.append(base64.b64encode(Path(f.path).read_bytes()).decode())
         if f.extracted_text:
-            text_parts.append(f"<dosya ad=\"{f.filename}\">\n{f.extracted_text[:40_000]}\n</dosya>")
+            body, info = select_relevant(f.extracted_text, query, per_file)
+            note = (f" bolum=\"ilgili {info['chunks_used']}/{info['chunks_total']} parça\""
+                    if info["retrieval"] == "bm25" else "")
+            text_parts.append(f"<dosya ad=\"{f.filename}\"{note}>\n{body}\n</dosya>")
         elif f.kind != "image":
             text_parts.append(f"<dosya ad=\"{f.filename}\">(Metin çıkarılamadı. Bilgi: {f.analysis})</dosya>")
     return "\n\n".join(text_parts), images, meta
@@ -66,7 +71,11 @@ async def build_messages(session: AsyncSession, chat: Chat, user_text: str, file
     history = (await session.execute(
         select(Message).where(Message.chat_id == chat.id).order_by(Message.created_at))).scalars().all()
     hist, dropped = fit_history(list(history), settings.context_char_budget)
-    file_text, images, file_meta = await attachments(session, file_ids)
+    # Sohbette daha önce eklenen dosyalar da takip sorularında bağlamda kalır (yalnızca yeni görseller tekrar gönderilir).
+    earlier = [f["id"] for m in history if m.role == "user" for f in (m.meta or {}).get("files", []) if f.get("id")]
+    all_ids = list(dict.fromkeys([*earlier, *file_ids]))
+    file_text, images, all_meta = await attachments(session, all_ids, user_text, image_ids=set(file_ids))
+    file_meta = [m for m in all_meta if m["id"] in file_ids]
     content = f"{file_text}\n\n{user_text}" if file_text else user_text
     user_msg: dict = {"role": "user", "content": content}
     if images:

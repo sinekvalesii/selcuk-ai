@@ -14,6 +14,7 @@ router = APIRouter(prefix="/api/research", tags=["research"])
 class ResearchBody(BaseModel):
     question: str = Field(min_length=2, max_length=4000)
     model: str | None = None
+    think: bool | None = None
 
 
 @router.post("")
@@ -26,7 +27,7 @@ async def research(body: ResearchBody, session: AsyncSession = Depends(get_sessi
         try:
             model = await ollama.resolve_model(preferred)
             yield {"type": "meta", "model": model}
-            async for ev in run_research(body.question, model):
+            async for ev in run_research(body.question, model, think=body.think):
                 yield ev
         except LLMError as e:
             yield {"type": "error", "text": str(e)}
